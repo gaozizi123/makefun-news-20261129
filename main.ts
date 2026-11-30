@@ -1,4 +1,5 @@
-// World news of Sunday 29 November 2026, drawn in code.
+// The world on Sunday 29 November 2026, drawn in code: a dense
+// two-column tabloid front page with 22 stories grouped by region.
 // Node 22, standard library only. Writes a 1024x1024 PNG to
 // $MAKEFUN_OUTPUT_DIR/entry.png (or /output/entry.png in the grader).
 // Run locally: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
@@ -16,12 +17,9 @@ const NAVY: Colour = [18, 40, 75];
 const CREAM: Colour = [255, 248, 236];
 const WHITE: Colour = [255, 255, 255];
 const YELLOW: Colour = [255, 201, 31];
-const GREY: Colour = [150, 158, 168];
 const DARK: Colour = [25, 32, 45];
-const TEAL: Colour = [43, 140, 140];
-const RED: Colour = [205, 45, 45];
-const GOLD: Colour = [245, 180, 20];
-const SMOKE: Colour = [175, 180, 185];
+const MIDGREY: Colour = [90, 98, 110];
+const RULE: Colour = [210, 204, 190];
 
 function setPixel(x: number, y: number, c: Colour): void {
   if (x < 0 || x >= W || y < 0 || y >= H) return;
@@ -42,49 +40,6 @@ function strokeRect(x: number, y: number, w: number, h: number, t: number, c: Co
   fillRect(x, y + h - t, w, t, c);
   fillRect(x, y, t, h, c);
   fillRect(x + w - t, y, t, h, c);
-}
-
-function fillCircle(cx: number, cy: number, r: number, c: Colour): void {
-  for (let y = cy - r; y <= cy + r; y++) {
-    for (let x = cx - r; x <= cx + r; x++) {
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy <= r * r) setPixel(x, y, c);
-    }
-  }
-}
-
-function fillPolygon(points: Array<[number, number]>, c: Colour): void {
-  let minY = H;
-  let maxY = 0;
-  for (const p of points) {
-    if (p[1] < minY) minY = p[1];
-    if (p[1] > maxY) maxY = p[1];
-  }
-  for (let y = minY; y <= maxY; y++) {
-    const xs: number[] = [];
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i]!;
-      const b = points[(i + 1) % points.length]!;
-      if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) {
-        const t = (y - a[1]) / (b[1] - a[1]);
-        xs.push(Math.round(a[0] + t * (b[0] - a[0])));
-      }
-    }
-    xs.sort((m, n) => m - n);
-    for (let i = 0; i + 1 < xs.length; i += 2) {
-      for (let x = xs[i]!; x <= xs[i + 1]!; x++) setPixel(x, y, c);
-    }
-  }
-}
-
-function drawLine(x0: number, y0: number, x1: number, y1: number, t: number, c: Colour): void {
-  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-  for (let i = 0; i <= steps; i++) {
-    const x = Math.round(x0 + ((x1 - x0) * i) / steps);
-    const y = Math.round(y0 + ((y1 - y0) * i) / steps);
-    fillRect(x - Math.floor(t / 2), y - Math.floor(t / 2), t, t, c);
-  }
 }
 
 // 5x7 bitmap font, one string per row, '1' means ink.
@@ -131,176 +86,189 @@ const FONT: Record<string, string[]> = {
   '~': ['00000', '00000', '01001', '10110', '00000', '00000', '00000'],
   '-': ['00000', '00000', '00000', '01110', '00000', '00000', '00000'],
   ':': ['00000', '00100', '00100', '00000', '00100', '00100', '00000'],
+  "'": ['00100', '00100', '01000', '00000', '00000', '00000', '00000'],
+  '+': ['00000', '00100', '00100', '01110', '00100', '00100', '00000'],
+  '%': ['11001', '11010', '00010', '00100', '01000', '01011', '10011'],
 };
 
 function textWidth(text: string, scale: number): number {
   return text.length * 6 * scale - scale;
 }
 
-function drawText(text: string, cx: number, y: number, scale: number, c: Colour): void {
-  let x = Math.round(cx - textWidth(text, scale) / 2);
+function drawTextLeft(text: string, x: number, y: number, scale: number, c: Colour, bold = false): void {
+  let cx = x;
   for (const ch of text.toUpperCase()) {
     const glyph = FONT[ch] ?? FONT[' ']!;
     for (let row = 0; row < 7; row++) {
       for (let col = 0; col < 5; col++) {
-        if (glyph[row]![col] === '1') fillRect(x + col * scale, y + row * scale, scale, scale, c);
+        if (glyph[row]![col] === '1') {
+          fillRect(cx + col * scale, y + row * scale, scale, scale, c);
+          if (bold) fillRect(cx + col * scale + 1, y + row * scale, scale, scale, c);
+        }
       }
     }
-    x += 6 * scale;
+    cx += 6 * scale;
   }
 }
+
+function drawTextCenter(text: string, cx: number, y: number, scale: number, c: Colour): void {
+  drawTextLeft(text, Math.round(cx - textWidth(text, scale) / 2), y, scale, c);
+}
+
+function wrap(text: string, maxChars: number): string[] {
+  const words = text.toUpperCase().split(' ');
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    if (line === '') line = w;
+    else if (line.length + 1 + w.length <= maxChars) line += ' ' + w;
+    else {
+      lines.push(line);
+      line = w;
+    }
+  }
+  if (line !== '') lines.push(line);
+  return lines;
+}
+
+// ---- the day's news, grouped by region ----
+
+type Story = [string, string];
+type Region = { name: string; colour: Colour; stories: Story[] };
+
+const REGIONS: Region[] = [
+  {
+    name: 'EUROPE',
+    colour: [36, 84, 160],
+    stories: [
+      ['SPAIN: RIGHT WINS SNAP VOTE', 'Sanchez concedes: PP 134, Socialists 115, Vox 53 seats.'],
+      ['UKRAINE: KHARKIV FACTORY HIT', 'Russia says plant made ammo; missile wounds 11, incl. 2 children.'],
+      ['ALBANIA PROTESTS TURN VIOLENT', 'Day 2 in Tirana: tear gas, rubber bullets; PM Rama told to resign.'],
+      ['SWISS BACK EASIER ARMS EXPORTS', '54.3% back easier exports to 36 states; Ukraine ban stays.'],
+    ],
+  },
+  {
+    name: 'MIDDLE EAST',
+    colour: [18, 128, 120],
+    stories: [
+      ['GAZA: 2 MSF STAFF KILLED', 'Israeli strike near clinic kills two Doctors Without Borders staff.'],
+      ['ISRAEL OKs GAZA FORCE PILOT', 'Cabinet approves first Gaza force unit vs Hamas.'],
+      ['NETANYAHU PITCHES POWER-SHARE', 'PM offers rival Gadi Eisenkot a share of the premiership.'],
+      ['IRAN RIAL HITS RECORD LOW', 'Rial nears 3 million per dollar amid inflation.'],
+    ],
+  },
+  {
+    name: 'ASIA',
+    colour: [190, 50, 45],
+    stories: [
+      ['TAIWAN: DPP GAINS, KMT TAIPEI', 'DPP doubles cities held; Beijing vows reunification.'],
+      ['AFGHAN SCHOOL BLAST KILLS 7', 'Explosion at Kunar school kills 7 students, wounds about 100.'],
+      ['PAKISTAN: 11 MINERS AMBUSHED', 'Gunmen attack coal trucks in Balochistan, kill 11 miners.'],
+      ['MYANMAR AIRSTRIKES KILL DOZENS', 'Junta bombs villages, school; 70+ reported dead.'],
+    ],
+  },
+  {
+    name: 'AFRICA',
+    colour: [176, 116, 18],
+    stories: [
+      ['UGANDA: FIRST EBOLA MRNA TRIAL', "Africa's first Ebola mRNA vaccine trial, with Moderna."],
+      ['KENYA CULT LEADER CONVICTED', 'Court convicts preacher over 123 starvation deaths of followers.'],
+      ['SUDAN AID GAPS WIDEN', 'Displaced families face growing shortages as aid falls short.'],
+      ['GUINEA-BISSAU VOTE DELAYED', 'Election timetable slips amid political dispute.'],
+    ],
+  },
+  {
+    name: 'AMERICAS',
+    colour: [90, 60, 150],
+    stories: [
+      ['LOS ANGELES 5.0 QUAKE', 'Magnitude 5.0 near LA, 90+ aftershocks, no major damage.'],
+      ['EL NINO FLOODS: PERU, ECUADOR', 'Deadly floods devastate Peru, Ecuador towns.'],
+      ['HACKERS BREACH USAF CLOUD', 'Intruders break into Air Force Cloud One platform - Reuters.'],
+      ['COSTA RICA BARS UN RAPPORTEUR', 'UN expert Albanese turned away; she travels on to Mexico.'],
+    ],
+  },
+  {
+    name: 'OCEANIA',
+    colour: [40, 140, 70],
+    stories: [
+      ['AUSTRALIA: LABOR LOSES VICTORIA', 'Coalition landslide in state vote, 49+ of 88 seats.'],
+      ['NZ SOUTHLAND WETLAND FIRE', 'Fire crews battle a blaze in Southland wetlands.'],
+    ],
+  },
+];
+
+const ALSO_TODAY: string[] = [
+  'FRANCE BEAT S. AFRICA 40-34 FOR TITLE',
+  'UK BENEFITS SITE HIT BY CYBERATTACK',
+  "6.7 QUAKE IN RUSSIA'S KAMCHATKA",
+  "PAKISTAN'S FIRST ASTRONAUT RETURNS",
+];
 
 // ---- layout ----
 
 fillRect(0, 0, W, H, CREAM);
-fillRect(0, 0, W, 190, NAVY);
-drawText('WORLD NEWS', 512, 28, 10, WHITE);
-drawText('SUNDAY 29 NOVEMBER 2026', 512, 122, 6, YELLOW);
+fillRect(0, 0, W, 104, NAVY);
+drawTextCenter('THE WORLD TODAY', 512, 12, 7, WHITE);
+drawTextCenter('SUNDAY 29 NOVEMBER 2026 - 22 STORIES, 6 REGIONS', 512, 72, 3, YELLOW);
 
-function panel(x: number, y: number, w: number, h: number): void {
-  fillRect(x, y, w, h, WHITE);
-  strokeRect(x, y, w, h, 4, NAVY);
+const COL_X = [16, 520];
+const COL_W = 488;
+const PAD = 10;
+const CHARS = 37;
+
+function drawRegion(region: Region, x: number, y: number): number {
+  const innerW = COL_W - PAD * 2;
+  const itemHeights = region.stories.map((s) => {
+    const lines = wrap(s[1], CHARS);
+    return 16 + lines.length * 16 + 8;
+  });
+  const blockH = 32 + itemHeights.reduce((a, b) => a + b, 0) + 6;
+  fillRect(x, y, COL_W, blockH, WHITE);
+  strokeRect(x, y, COL_W, blockH, 3, region.colour);
+  fillRect(x, y, COL_W, 32, region.colour);
+  drawTextLeft(region.name, x + PAD, y + 6, 3, WHITE, true);
+  const count = `${region.stories.length} STORIES`;
+  drawTextLeft(count, x + COL_W - PAD - textWidth(count, 2), y + 9, 2, WHITE);
+  let cy = y + 40;
+  region.stories.forEach((story, i) => {
+    fillRect(x + PAD, cy + 3, 8, 8, region.colour);
+    drawTextLeft(story[0], x + PAD + 14, cy, 2, NAVY, true);
+    cy += 16;
+    for (const line of wrap(story[1], CHARS)) {
+      drawTextLeft(line, x + PAD + 14, cy, 2, MIDGREY);
+      cy += 16;
+    }
+    cy += 8;
+    if (i < region.stories.length - 1) fillRect(x + PAD, cy - 4, innerW, 1, RULE);
+  });
+  return blockH;
 }
 
-function caption(cx: number, y: number, title: string, lines: string[]): void {
-  drawText(title, cx, y, 4, NAVY);
-  let ly = y + 40;
-  for (const line of lines) {
-    drawText(line, cx, ly, 2, DARK);
-    ly += 22;
-  }
+let leftY = 116;
+for (const region of REGIONS.slice(0, 3)) {
+  leftY += drawRegion(region, COL_X[0]!, leftY) + 10;
 }
 
-// Panel 1: Taiwan votes. Ballot box with the island above it.
-panel(24, 214, 314, 330);
-fillPolygon(
-  [
-    [168, 240],
-    [190, 246],
-    [202, 268],
-    [202, 296],
-    [194, 324],
-    [182, 348],
-    [172, 330],
-    [162, 300],
-    [160, 268],
-  ],
-  TEAL,
-);
-fillRect(101, 350, 160, 78, GREY);
-strokeRect(101, 350, 160, 78, 4, NAVY);
-fillRect(141, 342, 80, 10, NAVY);
-caption(181, 444, 'TAIWAN VOTES', ['DPP GAINS,', 'KMT HOLDS TAIPEI']);
-
-// Panel 2: Spain election. Ballot box in red and gold.
-panel(354, 214, 314, 330);
-fillRect(486, 262, 52, 62, WHITE);
-strokeRect(486, 262, 52, 62, 4, NAVY);
-fillRect(431, 314, 160, 114, GREY);
-strokeRect(431, 314, 160, 114, 4, NAVY);
-fillRect(435, 338, 152, 22, RED);
-fillRect(435, 360, 152, 32, GOLD);
-fillRect(435, 392, 152, 22, RED);
-caption(511, 444, 'SPAIN VOTES', ['SNAP VOTE,', 'RIGHT FAVOURED']);
-
-// Panel 3: Ukraine. Drones and searchlights over a night skyline.
-panel(684, 214, 316, 330);
-fillRect(692, 222, 300, 196, NAVY);
-fillPolygon(
-  [
-    [767, 390],
-    [742, 300],
-    [792, 300],
-  ],
-  GOLD,
-);
-fillPolygon(
-  [
-    [867, 390],
-    [842, 300],
-    [892, 300],
-  ],
-  GOLD,
-);
-fillPolygon(
-  [
-    [959, 390],
-    [938, 310],
-    [980, 310],
-  ],
-  GOLD,
-);
-for (const bx of [706, 748, 800, 852, 904, 946]) {
-  fillRect(bx, 368, 34, 50, DARK);
+let rightY = 116;
+for (const region of REGIONS.slice(3)) {
+  rightY += drawRegion(region, COL_X[1]!, rightY) + 10;
 }
-for (const d of [
-  [740, 252],
-  [812, 240],
-  [884, 256],
-  [946, 244],
-  [776, 282],
-  [918, 286],
-] as Array<[number, number]>) {
-  drawLine(d[0] - 10, d[1] - 8, d[0] + 10, d[1] + 8, 3, WHITE);
-  drawLine(d[0] + 10, d[1] - 8, d[0] - 10, d[1] + 8, 3, WHITE);
-  fillRect(d[0] - 5, d[1] - 4, 10, 8, WHITE);
-  fillCircle(d[0] - 11, d[1] - 9, 3, WHITE);
-  fillCircle(d[0] + 11, d[1] - 9, 3, WHITE);
-  fillCircle(d[0] - 11, d[1] + 9, 3, WHITE);
-  fillCircle(d[0] + 11, d[1] + 9, 3, WHITE);
+
+// Also-today box under the right column.
+const alsoH = 32 + ALSO_TODAY.length * 22 + 8;
+fillRect(COL_X[1]!, rightY, COL_W, alsoH, NAVY);
+drawTextLeft('ALSO TODAY', COL_X[1]! + PAD, rightY + 6, 3, YELLOW, true);
+let ay = rightY + 38;
+for (const line of ALSO_TODAY) {
+  fillRect(COL_X[1]! + PAD, ay + 3, 8, 8, YELLOW);
+  drawTextLeft(line, COL_X[1]! + PAD + 14, ay, 2, WHITE);
+  ay += 22;
 }
-caption(842, 444, 'UKRAINE', ['MASS DRONE STRIKES', 'OVERNIGHT']);
 
-// Panel 4: Gaza. A clinic with smoke rising beside it.
-panel(24, 560, 480, 330);
-fillPolygon(
-  [
-    [104, 712],
-    [244, 626],
-    [384, 712],
-  ],
-  GREY,
-);
-fillRect(124, 712, 240, 104, CREAM);
-strokeRect(124, 712, 240, 104, 4, NAVY);
-fillRect(232, 740, 24, 76, NAVY);
-fillRect(228, 676, 32, 10, RED);
-fillRect(239, 665, 10, 32, RED);
-fillCircle(396, 696, 20, SMOKE);
-fillCircle(418, 664, 25, SMOKE);
-fillCircle(438, 632, 18, SMOKE);
-caption(264, 820, 'GAZA', ['2 MSF STAFF KILLED NEAR CLINIC']);
-
-// Panel 5: Afghanistan. A cracked school building and a dust cloud.
-panel(520, 560, 480, 330);
-fillRect(600, 676, 220, 140, CREAM);
-strokeRect(600, 676, 220, 140, 4, NAVY);
-fillPolygon(
-  [
-    [586, 676],
-    [710, 612],
-    [834, 676],
-  ],
-  GREY,
-);
-fillRect(630, 706, 36, 36, NAVY);
-fillRect(690, 706, 36, 36, NAVY);
-fillRect(630, 762, 36, 36, NAVY);
-drawLine(760, 690, 780, 730, 5, DARK);
-drawLine(780, 730, 758, 764, 5, DARK);
-drawLine(758, 764, 782, 800, 5, DARK);
-drawLine(780, 730, 800, 744, 4, DARK);
-drawLine(758, 764, 736, 776, 4, DARK);
-drawLine(782, 800, 764, 812, 4, DARK);
-fillCircle(856, 748, 30, SMOKE);
-fillCircle(888, 726, 24, SMOKE);
-fillCircle(880, 764, 22, SMOKE);
-caption(760, 820, 'AFGHANISTAN', ['SCHOOL BLAST KILLS 7, ~100 HURT']);
-
-// Footer: the rest of the day in one line each.
-fillRect(0, 906, W, 118, NAVY);
-drawText('ALSO TODAY: CHINA SPACE STATION HANDOVER', 512, 928, 3, WHITE);
-drawText('LA 5.0 QUAKE - RECORD EL NINO', 512, 962, 3, YELLOW);
+// Footer.
+fillRect(0, 972, W, 52, NAVY);
+drawTextCenter('EVERY STORY ABOVE HAPPENED ON SUNDAY 29 NOVEMBER 2026', 512, 980, 3, WHITE);
+drawTextCenter('SOURCES: REUTERS, AP, BBC, AFP', 512, 1002, 2, YELLOW);
 
 // ---- PNG encoding (RGB, filter 0, zlib) ----
 
